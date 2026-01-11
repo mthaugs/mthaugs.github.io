@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aircraft Ceiling Projector</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #000;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #001a33 0%, #000000 100%);
+        }
+
+        #controls {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            max-width: 300px;
+            z-index: 1000;
+        }
+
+        #controls.hidden {
+            display: none;
+        }
+
+        #controls h3 {
+            margin-bottom: 10px;
+            font-size: 16px;
+            color: #4CAF50;
+        }
+
+        .control-group {
+            margin-bottom: 12px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        .control-group input, .control-group select {
+            width: 100%;
+            padding: 6px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        .control-group button {
+            width: 100%;
+            padding: 8px;
+            background: #4CAF50;
+            border: none;
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        .control-group button:hover {
+            background: #45a049;
+        }
+
+        .control-group button.secondary {
+            background: #666;
+        }
+
+        .control-group button.secondary:hover {
+            background: #777;
+        }
+
+        #status {
+            font-size: 11px;
+            color: #888;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #333;
+        }
+
+        #toggleControls {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #333;
+            cursor: pointer;
+            z-index: 999;
+            font-size: 12px;
+        }
+
+        #info {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            max-width: 300px;
+        }
+
+        .aircraft-count {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+
+        .error {
+            color: #f44336;
+        }
+
+        .warning {
+            color: #ff9800;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <div id="toggleControls" onclick="toggleControlPanel()">⚙️ Settings</div>
+
+    <div id="controls">
+        <h3>Aircraft Ceiling Projector</h3>
+
+        <div class="control-group">
+            <label>Your Latitude:</label>
+            <input type="number" id="latitude" step="0.0001" placeholder="e.g., 47.6062">
+        </div>
+
+        <div class="control-group">
+            <label>Your Longitude:</label>
+            <input type="number" id="longitude" step="0.0001" placeholder="e.g., -122.3321">
+        </div>
+
+        <div class="control-group">
+            <button onclick="useCurrentLocation()">📍 Use My Location</button>
+        </div>
+
+        <div class="control-group">
+            <label>Radius (km):</label>
+            <input type="number" id="radius" value="50" min="10" max="500">
+        </div>
+
+        <div class="control-group">
+            <label>Altitude Filter (max meters):</label>
+            <input type="number" id="maxAltitude" value="12000" min="1000" max="20000" step="1000">
+        </div>
+
+        <div class="control-group">
+            <label>Refresh Rate (seconds):</label>
+            <select id="refreshRate">
+                <option value="5">5 seconds</option>
+                <option value="10" selected>10 seconds</option>
+                <option value="15">15 seconds</option>
+                <option value="30">30 seconds</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>Display Mode:</label>
+            <select id="displayMode">
+                <option value="realistic" selected>Realistic Scale</option>
+                <option value="spread">Spread Out</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="showLabels" checked> Show Labels
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="showTrails" checked> Show Trails
+            </label>
+        </div>
+
+        <div class="control-group">
+            <button onclick="startTracking()">▶️ Start Tracking</button>
+            <button onclick="stopTracking()" class="secondary">⏸️ Stop Tracking</button>
+        </div>
+
+        <div id="status">
+            <div>Status: <span id="statusText">Not started</span></div>
+            <div>Aircraft visible: <span class="aircraft-count" id="aircraftCount">0</span></div>
+            <div>Last update: <span id="lastUpdate">Never</span></div>
+        </div>
+    </div>
+
+    <div id="info">
+        <div style="margin-bottom: 8px; font-weight: bold; color: #4CAF50;">Quick Start:</div>
+        <div>1. Click "Use My Location" or enter coordinates manually</div>
+        <div>2. Adjust radius to set viewing area</div>
+        <div>3. Click "Start Tracking"</div>
+        <div style="margin-top: 8px; font-size: 10px; color: #666;">
+            Press 'H' to hide/show this help. 'C' for controls.
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        let config = {
+            latitude: null,
+            longitude: null,
+            radius: 50,
+            maxAltitude: 12000,
+            refreshRate: 10,
+            displayMode: 'realistic',
+            showLabels: true,
+            showTrails: true
+        };
+
+        // State
+        let isTracking = false;
+        let trackingInterval = null;
+        let canvas, ctx;
+        let aircraftData = [];
+        let aircraftTrails = {};
+
+        // Initialize
+        window.onload = function() {
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            // Keyboard shortcuts
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'h' || e.key === 'H') {
+                    const info = document.getElementById('info');
+                    info.style.display = info.style.display === 'none' ? 'block' : 'none';
+                }
+                if (e.key === 'c' || e.key === 'C') {
+                    toggleControlPanel();
+                }
+            });
+
+            // Load saved settings
+            loadSettings();
+
+            // Try to get location automatically
+            if (!config.latitude || !config.longitude) {
+                useCurrentLocation();
+            }
+
+            // Draw initial state
+            drawScene();
+        };
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            drawScene();
+        }
+
+        function toggleControlPanel() {
+            const controls = document.getElementById('controls');
+            const toggle = document.getElementById('toggleControls');
+
+            if (controls.classList.contains('hidden')) {
+                controls.classList.remove('hidden');
+                toggle.style.display = 'none';
+            } else {
+                controls.classList.add('hidden');
+                toggle.style.display = 'block';
+            }
+        }
+
+        function useCurrentLocation() {
+            if (navigator.geolocation) {
+                updateStatus('Getting your location...', false);
+                navigator.geolocation.getCurrentPosition(
+                    function(position) {
+                        config.latitude = position.coords.latitude;
+                        config.longitude = position.coords.longitude;
+                        document.getElementById('latitude').value = config.latitude.toFixed(4);
+                        document.getElementById('longitude').value = config.longitude.toFixed(4);
+                        updateStatus('Location obtained', false);
+                        saveSettings();
+                    },
+                    function(error) {
+                        updateStatus('Error getting location: ' + error.message, true);
+                    }
+                );
+            } else {
+                updateStatus('Geolocation not supported', true);
+            }
+        }
+
+        function startTracking() {
+            // Read configuration from UI
+            config.latitude = parseFloat(document.getElementById('latitude').value);
+            config.longitude = parseFloat(document.getElementById('longitude').value);
+            config.radius = parseFloat(document.getElementById('radius').value);
+            config.maxAltitude = parseFloat(document.getElementById('maxAltitude').value);
+            config.refreshRate = parseInt(document.getElementById('refreshRate').value);
+            config.displayMode = document.getElementById('displayMode').value;
+            config.showLabels = document.getElementById('showLabels').checked;
+            config.showTrails = document.getElementById('showTrails').checked;
+
+            if (!config.latitude || !config.longitude) {
+                updateStatus('Please set your location first', true);
+                return;
+            }
+
+            isTracking = true;
+            saveSettings();
+            updateStatus('Tracking started', false);
+
+            // Fetch immediately
+            fetchAircraftData();
+
+            // Set up interval
+            if (trackingInterval) {
+                clearInterval(trackingInterval);
+            }
+            trackingInterval = setInterval(fetchAircraftData, config.refreshRate * 1000);
+        }
+
+        function stopTracking() {
+            isTracking = false;
+            if (trackingInterval) {
+                clearInterval(trackingInterval);
+                trackingInterval = null;
+            }
+            updateStatus('Tracking stopped', false);
+        }
+
+        async function fetchAircraftData() {
+            if (!isTracking) return;
+
+            updateStatus('Fetching aircraft data...', false);
+
+            try {
+                // Calculate bounding box
+                const latRadius = config.radius / 111; // 1 degree latitude ≈ 111 km
+                const lonRadius = config.radius / (111 * Math.cos(config.latitude * Math.PI / 180));
+
+                const lamin = config.latitude - latRadius;
+                const lamax = config.latitude + latRadius;
+                const lomin = config.longitude - lonRadius;
+                const lomax = config.longitude + lonRadius;
+
+                // OpenSky Network API
+                const url = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
+
+                const response = await fetch(url);
+
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (!data.states) {
+                    aircraftData = [];
+                    updateStatus('No aircraft found in area', false);
+                    document.getElementById('aircraftCount').textContent = '0';
+                    drawScene();
+                    return;
+                }
+
+                // Process aircraft data
+                aircraftData = data.states.map(state => ({
+                    icao24: state[0],
+                    callsign: state[1] ? state[1].trim() : 'N/A',
+                    origin_country: state[2],
+                    longitude: state[5],
+                    latitude: state[6],
+                    altitude: state[7], // meters
+                    velocity: state[9], // m/s
+                    heading: state[10], // degrees
+                    vertical_rate: state[11], // m/s
+                    on_ground: state[8]
+                })).filter(aircraft => {
+                    // Filter out ground aircraft and those above max altitude
+                    if (aircraft.on_ground) return false;
+                    if (!aircraft.latitude || !aircraft.longitude) return false;
+                    if (aircraft.altitude && aircraft.altitude > config.maxAltitude) return false;
+
+                    // Additional distance check
+                    const distance = calculateDistance(
+                        config.latitude, config.longitude,
+                        aircraft.latitude, aircraft.longitude
+                    );
+
+                    return distance <= config.radius;
+                });
+
+                // Update trails
+                if (config.showTrails) {
+                    aircraftData.forEach(aircraft => {
+                        if (!aircraftTrails[aircraft.icao24]) {
+                            aircraftTrails[aircraft.icao24] = [];
+                        }
+                        aircraftTrails[aircraft.icao24].push({
+                            lat: aircraft.latitude,
+                            lon: aircraft.longitude,
+                            timestamp: Date.now()
+                        });
+
+                        // Keep only last 10 positions
+                        if (aircraftTrails[aircraft.icao24].length > 10) {
+                            aircraftTrails[aircraft.icao24].shift();
+                        }
+                    });
+
+                    // Clean up old trails
+                    Object.keys(aircraftTrails).forEach(icao => {
+                        if (!aircraftData.find(a => a.icao24 === icao)) {
+                            delete aircraftTrails[icao];
+                        }
+                    });
+                }
+
+                document.getElementById('aircraftCount').textContent = aircraftData.length;
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+                updateStatus('Tracking active', false);
+
+                drawScene();
+
+            } catch (error) {
+                updateStatus('Error: ' + error.message, true);
+                console.error('Error fetching aircraft data:', error);
+            }
+        }
+
+        function drawScene() {
+            // Clear canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw radial gradient background
+            const gradient = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, 0,
+                canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) / 2
+            );
+            gradient.addColorStop(0, '#001a33');
+            gradient.addColorStop(1, '#000000');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw compass points
+            drawCompass();
+
+            // Draw range circles
+            drawRangeCircles();
+
+            if (aircraftData.length === 0) {
+                // Draw "waiting" message
+                ctx.fillStyle = '#666';
+                ctx.font = '20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Waiting for aircraft data...', canvas.width / 2, canvas.height / 2);
+                return;
+            }
+
+            // Draw aircraft
+            aircraftData.forEach(aircraft => {
+                drawAircraft(aircraft);
+            });
+        }
+
+        function drawCompass() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(canvas.width, canvas.height) * 0.45;
+
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+
+            const directions = [
+                { angle: 0, label: 'N' },
+                { angle: 90, label: 'E' },
+                { angle: 180, label: 'S' },
+                { angle: 270, label: 'W' }
+            ];
+
+            directions.forEach(dir => {
+                const rad = (dir.angle - 90) * Math.PI / 180;
+                const x = centerX + Math.cos(rad) * radius;
+                const y = centerY + Math.sin(rad) * radius;
+
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+
+                // Label
+                const labelX = centerX + Math.cos(rad) * (radius + 20);
+                const labelY = centerY + Math.sin(rad) * (radius + 20);
+
+                ctx.fillStyle = '#444';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(dir.label, labelX, labelY);
+            });
+        }
+
+        function drawRangeCircles() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(canvas.width, canvas.height) * 0.45;
+
+            ctx.strokeStyle = '#1a1a1a';
+            ctx.lineWidth = 1;
+
+            for (let i = 1; i <= 3; i++) {
+                const radius = (maxRadius / 3) * i;
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Label distance
+                const distanceKm = (config.radius / 3) * i;
+                ctx.fillStyle = '#333';
+                ctx.font = '10px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(distanceKm.toFixed(0) + ' km', centerX, centerY - radius + 12);
+            }
+        }
+
+        function drawAircraft(aircraft) {
+            const pos = calculateScreenPosition(aircraft);
+
+            if (!pos) return;
+
+            // Draw trail if enabled
+            if (config.showTrails && aircraftTrails[aircraft.icao24]) {
+                const trail = aircraftTrails[aircraft.icao24];
+                if (trail.length > 1) {
+                    ctx.strokeStyle = 'rgba(100, 150, 255, 0.3)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+
+                    trail.forEach((point, index) => {
+                        const trailPos = calculateScreenPosition({
+                            latitude: point.lat,
+                            longitude: point.lon
+                        });
+                        if (trailPos) {
+                            if (index === 0) {
+                                ctx.moveTo(trailPos.x, trailPos.y);
+                            } else {
+                                ctx.lineTo(trailPos.x, trailPos.y);
+                            }
+                        }
+                    });
+                    ctx.stroke();
+                }
+            }
+
+            // Calculate size based on altitude (lower = larger)
+            const altitudeFactor = 1 - (aircraft.altitude / config.maxAltitude);
+            const baseSize = 8;
+            const size = baseSize + (altitudeFactor * 12);
+
+            // Color based on altitude
+            const hue = 200 + (altitudeFactor * 60); // Blue to cyan
+            const brightness = 50 + (altitudeFactor * 50);
+            ctx.fillStyle = `hsl(${hue}, 100%, ${brightness}%)`;
+
+            // Draw aircraft icon (triangle pointing in heading direction)
+            ctx.save();
+            ctx.translate(pos.x, pos.y);
+
+            if (aircraft.heading !== null) {
+                ctx.rotate((aircraft.heading) * Math.PI / 180);
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(0, -size);
+            ctx.lineTo(-size * 0.6, size * 0.6);
+            ctx.lineTo(size * 0.6, size * 0.6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Outline
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.restore();
+
+            // Draw label if enabled
+            if (config.showLabels) {
+                ctx.fillStyle = '#fff';
+                ctx.font = '11px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+
+                const altitudeFt = aircraft.altitude ? (aircraft.altitude * 3.28084).toFixed(0) : 'N/A';
+                const velocityKts = aircraft.velocity ? (aircraft.velocity * 1.94384).toFixed(0) : 'N/A';
+
+                const labelLines = [
+                    aircraft.callsign,
+                    `${altitudeFt} ft`,
+                    `${velocityKts} kts`
+                ];
+
+                // Draw background for text
+                const lineHeight = 13;
+                const labelHeight = labelLines.length * lineHeight + 4;
+                const labelWidth = 80;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(
+                    pos.x - labelWidth / 2,
+                    pos.y + size + 5,
+                    labelWidth,
+                    labelHeight
+                );
+
+                // Draw text
+                ctx.fillStyle = '#fff';
+                labelLines.forEach((line, index) => {
+                    ctx.fillText(line, pos.x, pos.y + size + 8 + (index * lineHeight));
+                });
+            }
+        }
+
+        function calculateScreenPosition(aircraft) {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(canvas.width, canvas.height) * 0.45;
+
+            // Calculate relative position
+            const deltaLat = aircraft.latitude - config.latitude;
+            const deltaLon = aircraft.longitude - config.longitude;
+
+            // Convert to distance in km
+            const distanceLat = deltaLat * 111;
+            const distanceLon = deltaLon * 111 * Math.cos(config.latitude * Math.PI / 180);
+
+            let x, y;
+
+            if (config.displayMode === 'realistic') {
+                // Scale to screen (realistic proportions)
+                const scale = maxRadius / config.radius;
+                x = centerX + (distanceLon * scale);
+                y = centerY - (distanceLat * scale); // Invert Y axis
+            } else {
+                // Spread out mode - use more of the screen
+                const distance = Math.sqrt(distanceLat * distanceLat + distanceLon * distanceLon);
+                const angle = Math.atan2(distanceLon, distanceLat);
+
+                // Normalize distance to use more screen space
+                const normalizedDistance = (distance / config.radius) * maxRadius * 0.9;
+
+                x = centerX + Math.sin(angle) * normalizedDistance;
+                y = centerY - Math.cos(angle) * normalizedDistance;
+            }
+
+            return { x, y };
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Earth's radius in km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function updateStatus(message, isError) {
+            const statusText = document.getElementById('statusText');
+            statusText.textContent = message;
+            statusText.className = isError ? 'error' : '';
+        }
+
+        function saveSettings() {
+            localStorage.setItem('aircraftProjectorConfig', JSON.stringify(config));
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('aircraftProjectorConfig');
+            if (saved) {
+                const savedConfig = JSON.parse(saved);
+                config = { ...config, ...savedConfig };
+
+                // Update UI
+                if (config.latitude) document.getElementById('latitude').value = config.latitude;
+                if (config.longitude) document.getElementById('longitude').value = config.longitude;
+                document.getElementById('radius').value = config.radius;
+                document.getElementById('maxAltitude').value = config.maxAltitude;
+                document.getElementById('refreshRate').value = config.refreshRate;
+                document.getElementById('displayMode').value = config.displayMode;
+                document.getElementById('showLabels').checked = config.showLabels;
+                document.getElementById('showTrails').checked = config.showTrails;
+            }
+        }
+    </script>
+</body>
+</html>
